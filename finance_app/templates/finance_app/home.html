@@ -5,21 +5,43 @@
 {% block extra_css %}
 <style>
 .top-banner {
-  background: #f5e6d3;
+  position: relative;
+  overflow: hidden;
+  background: #d89b62;
   text-align: center;
 }
+.top-banner::before {
+  content: '';
+  position: absolute;
+  inset: -24px;
+  background: url("{% static 'images/family.png' %}") center / cover no-repeat;
+  filter: blur(22px) saturate(1.05);
+  transform: scale(1.05);
+  z-index: 0;
+}
 .top-banner img {
-  width: 100%;
+  position: relative;
+  z-index: 1;
+  width: auto;
+  max-width: 100%;
   height: auto;
   max-height: 520px;
   object-fit: contain;
   display: block;
   margin: 0 auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
 }
 @media (max-width: 768px) {
+  .top-banner::before {
+    display: none;
+  }
   .top-banner img {
+    width: 100%;
     height: auto;
     max-height: none;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
 /* ── HERO ── */
