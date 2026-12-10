@@ -48,4 +48,7 @@ urlpatterns = [
     # ── AJAX API ────────────────────────────────
     path('api/emi-calculate/',  views.api_emi_calculate,     name='api_emi_calc'),
     path('api/product/<int:pk>/', views.api_loan_product_detail, name='api_product_detail'),
+    path('api/send-otp/',       views.api_send_otp,          name='api_send_otp'),
+    path('api/verify-otp/',     views.api_verify_otp,        name='api_verify_otp'),
+    path('api/login-send-otp/', views.api_login_send_otp,    name='api_login_send_otp'),
 ]

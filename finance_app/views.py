@@ -7,12 +7,18 @@ All views for the finance platform: home, dashboard, loans, EMI, transactions, e
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth.models import User
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import JsonResponse
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
 from decimal import Decimal
 from datetime import date, timedelta
+import random
+from django.core.mail import EmailMessage, send_mail
+from django.conf import settings
 
 from .models import (
     CustomerProfile, Gender, LoanProduct, LoanApplication, EMISchedule,
@@ -49,7 +55,50 @@ def about(request):
 
 def contact(request):
     if request.method == 'POST':
-        messages.success(request, "Thank you! We'll contact you shortly.")
+        full_name = request.POST.get('name', '').strip()
+        email     = request.POST.get('email', '').strip()
+        phone     = request.POST.get('phone', '').strip()
+        subject   = request.POST.get('subject', 'General Loan Inquiry').strip()
+        message   = request.POST.get('message', '').strip()
+
+        raw_recipients = getattr(settings, 'COMPANY_EMAIL', ['info@amfc.co.in', 'kowsalyacse1992@gmail.com'])
+        recipients = [raw_recipients] if isinstance(raw_recipients, str) else list(raw_recipients)
+        recipients_str = ', '.join(recipients)
+        email_subject = f"[AMFC Customer Enquiry] {subject} - {full_name}"
+        email_body = (
+            f"Dear AMFC Support Team,\n\n"
+            f"A new customer enquiry has been submitted through the AMFC website:\n\n"
+            f"--------------------------------------------------\n"
+            f"Customer Name : {full_name}\n"
+            f"Email Address : {email}\n"
+            f"Phone Number  : {phone}\n"
+            f"Subject       : {subject}\n"
+            f"--------------------------------------------------\n"
+            f"Message:\n{message}\n"
+            f"--------------------------------------------------\n"
+            f"Date & Time   : {timezone.now().strftime('%d-%m-%Y %I:%M %p')}\n"
+            f"Sent to       : {recipients_str}\n"
+        )
+
+        try:
+            mail = EmailMessage(
+                subject=email_subject,
+                body=email_body,
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>'),
+                to=recipients,
+                reply_to=[email] if email else None,
+            )
+            mail.send(fail_silently=False)
+            print("\n" + "=" * 60)
+            print(f" [ENQUIRY DISPATCHED TO {recipients_str}]")
+            print(email_body)
+            print("=" * 60 + "\n")
+            messages.success(request, f"Thank you, {full_name}! Your enquiry has been sent to {recipients_str}. Our team will contact you shortly.")
+        except Exception as e:
+            print(f"\n[AMFC Mail Dispatch Error] ({e}). Logged enquiry for {recipients_str}:")
+            print(email_body)
+            messages.error(request, f"Sorry {full_name}, we could not send your enquiry right now ({e}). Please try again or reach us directly at {recipients_str}.")
+
         return redirect('contact')
     branches = Branch.objects.filter(is_active=True)
     return render(request, 'finance_app/contact.html', {'branches': branches})
@@ -124,45 +173,236 @@ def emi_calculator(request):
 # AUTH VIEWS
 # ─────────────────────────────────────────
 
+def _send_email_otp(email, purpose="verification"):
+    """Generate a 6-digit OTP and send it to the given email address."""
+    otp = str(random.randint(100000, 999999))
+    subject = f"AMFC Finance — Your Email OTP for {purpose}"
+    body = (
+        f"Dear Customer,\n\n"
+        f"Your 6-digit One-Time Password (OTP) for AMFC Finance {purpose} is:\n\n"
+        f"    {otp}\n\n"
+        f"This OTP is valid for 10 minutes. Do not share this code with anyone.\n\n"
+        f"Regards,\n"
+        f"AMFC Finance Team"
+    )
+    print("\n" + "=" * 50)
+    print(f" [AMFC EMAIL OTP] {purpose} code for {email}: {otp}")
+    print("=" * 50 + "\n")
+
+    try:
+        send_mail(
+            subject=subject,
+            message=body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>'),
+            recipient_list=[email],
+            fail_silently=False,
+        )
+        return otp, True, None
+    except Exception as exc:
+        print(f"[AMFC Email OTP Error] Failed sending OTP to {email}: {exc}")
+        return otp, False, str(exc)
+
+
+def api_send_otp(request):
+    """Generate and send 6-digit OTP to email for account registration."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+    email = request.POST.get('email', '').strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return JsonResponse({'status': 'error', 'message': 'Please enter a valid email address.'}, status=400)
+
+    if User.objects.filter(email__iexact=email).exists():
+        return JsonResponse({'status': 'error', 'message': 'This email is already registered with an AMFC account.'}, status=400)
+
+    otp, sent_ok, err = _send_email_otp(email, purpose="Account Registration")
+    if not sent_ok:
+        return JsonResponse({
+            'status': 'error',
+            'message': f'Unable to send OTP email right now. Please check email SMTP settings ({err}).'
+        }, status=500)
+
+    request.session['reg_email'] = email
+    request.session['reg_otp'] = otp
+    request.session['reg_otp_expires'] = timezone.now().timestamp() + 600
+    request.session['reg_otp_verified'] = False
+
+    payload = {
+        'status': 'success',
+        'message': f'OTP sent to {email} successfully!',
+    }
+    if 'console' in getattr(settings, 'EMAIL_BACKEND', ''):
+        payload['otp'] = otp
+    return JsonResponse(payload)
+
+
+def api_verify_otp(request):
+    """Verify submitted email OTP code against session during registration."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+    email = request.POST.get('email', '').strip().lower()
+    otp = request.POST.get('otp', '').strip()
+
+    session_otp = request.session.get('reg_otp')
+    session_email = request.session.get('reg_email')
+    expires = request.session.get('reg_otp_expires', 0)
+
+    if not session_otp or not session_email:
+        return JsonResponse({'status': 'error', 'message': 'No OTP request found. Please click "Send OTP" first.'}, status=400)
+
+    if email != session_email:
+        return JsonResponse({'status': 'error', 'message': 'Email address changed. Please request a new OTP.'}, status=400)
+
+    if timezone.now().timestamp() > expires:
+        return JsonResponse({'status': 'error', 'message': 'OTP expired. Please request a new OTP.'}, status=400)
+
+    if otp != session_otp:
+        return JsonResponse({'status': 'error', 'message': 'Invalid OTP entered. Please check and try again.'}, status=400)
+
+    request.session['reg_otp_verified'] = True
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Email address verified successfully!'
+    })
+
+
 def register(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
+        submitted_email = request.POST.get('email', '').strip().lower()
+        session_email   = request.session.get('reg_email')
+        is_verified     = request.session.get('reg_otp_verified', False)
+        submitted_otp   = request.POST.get('otp', '').strip()
+        session_otp     = request.session.get('reg_otp')
+        expires         = request.session.get('reg_otp_expires', 0)
+
+        if (
+            submitted_email
+            and session_email == submitted_email
+            and submitted_otp
+            and session_otp
+            and submitted_otp == session_otp
+            and timezone.now().timestamp() <= expires
+        ):
+            is_verified = True
+            request.session['reg_otp_verified'] = True
+
+        if not is_verified or session_email != submitted_email:
+            messages.error(request, "Email OTP verification is required before creating an account!")
+            form = CustomerRegistrationForm(request.POST, request.FILES)
+            return render(request, 'finance_app/register.html', {
+                'form': form,
+                'otp_error': "Email verification is required. Please verify with OTP.",
+            })
+
         form = CustomerRegistrationForm(request.POST, request.FILES)
         if form.is_valid():
             user = form.save()
+            request.session.pop('reg_otp', None)
+            request.session.pop('reg_email', None)
+            request.session.pop('reg_otp_expires', None)
+            request.session.pop('reg_otp_verified', None)
+
             login(request, user)
-            messages.success(request, "Welcome to FinanceHub! Complete your KYC to apply for loans.")
+            messages.success(request, "Welcome to AMFC Finance! Your email has been verified and account created.")
             return redirect('dashboard')
+        else:
+            messages.error(request, "Please correct the errors below.")
     else:
         form = CustomerRegistrationForm()
     return render(request, 'finance_app/register.html', {'form': form})
 
 
+def api_login_send_otp(request):
+    """Send a 6-digit login OTP to an existing user's registered email."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+    email = request.POST.get('email', '').strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return JsonResponse({'status': 'error', 'message': 'Please enter a valid email address.'}, status=400)
+
+    user_obj = User.objects.filter(email__iexact=email).first()
+    if not user_obj:
+        return JsonResponse({'status': 'error', 'message': 'No account found with this email address.'}, status=404)
+
+    otp, sent_ok, err = _send_email_otp(email, purpose="Account Login")
+    if not sent_ok:
+        return JsonResponse({
+            'status': 'error',
+            'message': f'Unable to send OTP email right now. Please check email SMTP settings ({err}).'
+        }, status=500)
+
+    request.session['login_email'] = email
+    request.session['login_otp'] = otp
+    request.session['login_otp_expires'] = timezone.now().timestamp() + 600
+
+    payload = {
+        'status': 'success',
+        'message': f'Login OTP sent to {email}!',
+    }
+    if 'console' in getattr(settings, 'EMAIL_BACKEND', ''):
+        payload['otp'] = otp
+    return JsonResponse(payload)
+
+
 def user_login(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
+    active_tab = 'password'
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
-        password = request.POST.get('password', '')
-        
-        user = authenticate(request, username=username, password=password)
-        
-        # Fallback to authenticate by email
-        if not user and '@' in username:
-            try:
-                from django.contrib.auth.models import User
-                user_obj = User.objects.get(email__iexact=username)
-                user = authenticate(request, username=user_obj.username, password=password)
-            except (User.DoesNotExist, User.MultipleObjectsReturned):
-                pass
-                
-        if user:
-            login(request, user)
-            return redirect(request.GET.get('next', 'dashboard'))
+        login_mode = request.POST.get('login_mode', 'password')
+        if login_mode == 'otp':
+            active_tab = 'otp'
+            email = request.POST.get('email', '').strip().lower()
+            otp = request.POST.get('otp', '').strip()
+            session_email = request.session.get('login_email')
+            session_otp = request.session.get('login_otp')
+            expires = request.session.get('login_otp_expires', 0)
+
+            if not session_email or not session_otp:
+                messages.error(request, "Please request an Email OTP first.")
+            elif email != session_email:
+                messages.error(request, "Email changed. Please request a new OTP.")
+            elif timezone.now().timestamp() > expires:
+                messages.error(request, "OTP has expired. Please request a new one.")
+            elif otp != session_otp:
+                messages.error(request, "Invalid OTP entered. Please try again.")
+            else:
+                user_obj = User.objects.filter(email__iexact=email).first()
+                if user_obj:
+                    request.session.pop('login_email', None)
+                    request.session.pop('login_otp', None)
+                    request.session.pop('login_otp_expires', None)
+                    login(request, user_obj)
+                    return redirect(request.GET.get('next', 'dashboard'))
+                messages.error(request, "Account not found.")
         else:
-            messages.error(request, "Invalid username or password.")
-    return render(request, 'finance_app/login.html')
+            username = request.POST.get('username', '').strip()
+            password = request.POST.get('password', '')
+
+            user = authenticate(request, username=username, password=password)
+
+            # Fallback to authenticate by email
+            if not user and '@' in username:
+                try:
+                    user_obj = User.objects.get(email__iexact=username)
+                    user = authenticate(request, username=user_obj.username, password=password)
+                except (User.DoesNotExist, User.MultipleObjectsReturned):
+                    pass
+
+            if user:
+                login(request, user)
+                return redirect(request.GET.get('next', 'dashboard'))
+            else:
+                messages.error(request, "Invalid username or password.")
+    return render(request, 'finance_app/login.html', {'active_tab': active_tab})
 
 
 def user_logout(request):
@@ -527,6 +767,9 @@ def kyc_update(request):
                         document_type=doc_type,
                         defaults={'file': file, 'status': 'PENDING'}
                     )
+                    if field_name == 'photo':
+                        profile.photo = file
+                        profile.save(update_fields=['photo'])
 
             messages.success(request, "KYC submitted! Verification takes 24–48 hours.")
             return redirect('profile')

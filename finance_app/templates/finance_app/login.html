@@ -13,6 +13,11 @@
 .divider span { color: var(--text-light); font-size: 0.85rem; }
 .auth-links { text-align: center; margin-top: 1rem; font-size: 0.9rem; }
 .auth-links a { color: var(--teal); font-weight: 600; }
+.login-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; background: var(--cream); padding: 4px; border-radius: var(--radius); }
+.login-tab { flex: 1; padding: 0.6rem; border: none; border-radius: 8px; background: transparent; font-weight: 600; font-size: 0.9rem; cursor: pointer; color: var(--text-mid); transition: var(--transition); }
+.login-tab.active { background: var(--navy); color: white; }
+.login-panel { display: none; }
+.login-panel.active { display: block; }
 </style>
 {% endblock %}
 {% block content %}
@@ -25,11 +30,22 @@
         <p>Login to your AMFC account</p>
       </div>
       <div class="auth-body">
-        <form method="post">
+        <div class="login-tabs">
+          <button type="button" class="login-tab {% if active_tab != 'otp' %}active{% endif %}" id="tabPassword" onclick="switchLoginTab('password')">
+            <i class="fas fa-key"></i> Password
+          </button>
+          <button type="button" class="login-tab {% if active_tab == 'otp' %}active{% endif %}" id="tabOtp" onclick="switchLoginTab('otp')">
+            <i class="fas fa-envelope"></i> Email OTP
+          </button>
+        </div>
+
+        <!-- Password Login -->
+        <form method="post" id="panelPassword" class="login-panel {% if active_tab != 'otp' %}active{% endif %}">
           {% csrf_token %}
+          <input type="hidden" name="login_mode" value="password">
           <div class="form-group">
-            <label class="form-label">Username</label>
-            <input type="text" name="username" class="form-control" placeholder="Enter username" required>
+            <label class="form-label">Username or Email</label>
+            <input type="text" name="username" class="form-control" placeholder="Enter username or email" required value="{{ request.POST.username|default:'' }}">
           </div>
           <div class="form-group">
             <label class="form-label">Password</label>
@@ -39,6 +55,38 @@
             <i class="fas fa-sign-in-alt"></i> Login
           </button>
         </form>
+
+        <!-- Email OTP Login -->
+        <form method="post" id="panelOtp" class="login-panel {% if active_tab == 'otp' %}active{% endif %}">
+          {% csrf_token %}
+          <input type="hidden" name="login_mode" value="otp">
+          <div class="form-group">
+            <label class="form-label">Registered Email Address</label>
+            <div style="display:flex;gap:8px;">
+              <input type="email" id="loginEmail" name="email" class="form-control" placeholder="you@email.com" required value="{{ request.POST.email|default:'' }}">
+              <button type="button" id="btnSendLoginOtp" onclick="sendLoginOtp()" class="btn btn-navy" style="white-space:nowrap;">
+                Send OTP
+              </button>
+            </div>
+            <div id="loginOtpStatus" style="margin-top:6px;font-size:0.85rem;"></div>
+          </div>
+
+          <div class="form-group" id="loginOtpBox" style="{% if active_tab != 'otp' %}display:none;{% endif %}">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <label class="form-label" style="margin-bottom:0;">6-Digit Email OTP</label>
+              <span id="loginOtpTimer" style="font-size:0.8rem;color:var(--text-light);"></span>
+            </div>
+            <input type="text" id="loginOtpInput" name="otp" class="form-control" maxlength="6" placeholder="• • • • • •" style="letter-spacing:6px;font-weight:800;font-size:1.2rem;text-align:center;" required>
+            <div id="loginOtpDemoAlert" style="display:none;margin-top:8px;padding:8px 10px;background:#e8f5e9;border-left:3px solid #2e7d32;color:#1b5e20;border-radius:4px;font-size:0.85rem;">
+              <i class="fas fa-envelope"></i> Console test OTP: <strong id="loginDemoOtpCode"></strong>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:0.5rem;padding:0.9rem;">
+            <i class="fas fa-check-circle"></i> Verify & Login
+          </button>
+        </form>
+
         <div class="divider"><span>OR</span></div>
         <div class="auth-links">
           Don't have an account? <a href="{% url 'register' %}">Register Free →</a>
@@ -50,4 +98,84 @@
     </div>
   </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let loginOtpTimer = null;
+
+function switchLoginTab(tab) {
+  document.getElementById('tabPassword').classList.toggle('active', tab === 'password');
+  document.getElementById('tabOtp').classList.toggle('active', tab === 'otp');
+  document.getElementById('panelPassword').classList.toggle('active', tab === 'password');
+  document.getElementById('panelOtp').classList.toggle('active', tab === 'otp');
+}
+
+function sendLoginOtp() {
+  const emailInput = document.getElementById('loginEmail');
+  const email = emailInput.value.trim().toLowerCase();
+  const statusEl = document.getElementById('loginOtpStatus');
+  const btn = document.getElementById('btnSendLoginOtp');
+
+  if (!email || !email.includes('@')) {
+    statusEl.innerHTML = '<span style="color:var(--danger);">Please enter a valid email address.</span>';
+    emailInput.focus();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+  statusEl.innerHTML = '<span style="color:var(--text-light);">Sending OTP to your email...</span>';
+
+  const csrf = document.querySelector('#panelOtp [name=csrfmiddlewaretoken]').value;
+  const formData = new FormData();
+  formData.append('email', email);
+  formData.append('csrfmiddlewaretoken', csrf);
+
+  fetch("{% url 'api_login_send_otp' %}", {
+    method: 'POST',
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.status === 'success') {
+      document.getElementById('loginOtpBox').style.display = 'block';
+      statusEl.innerHTML = '<span style="color:var(--success);font-weight:600;"><i class="fas fa-check-circle"></i> ' + data.message + '</span>';
+      if (data.otp) {
+        document.getElementById('loginDemoOtpCode').innerText = data.otp;
+        document.getElementById('loginOtpDemoAlert').style.display = 'block';
+      }
+      document.getElementById('loginOtpInput').focus();
+      startLoginOtpCountdown(60);
+    } else {
+      btn.disabled = false;
+      btn.innerHTML = 'Send OTP';
+      statusEl.innerHTML = '<span style="color:var(--danger);font-weight:600;"><i class="fas fa-exclamation-circle"></i> ' + (data.message || 'Could not send OTP.') + '</span>';
+    }
+  })
+  .catch(() => {
+    btn.disabled = false;
+    btn.innerHTML = 'Send OTP';
+    statusEl.innerHTML = '<span style="color:var(--danger);">Network error. Please try again.</span>';
+  });
+}
+
+function startLoginOtpCountdown(sec) {
+  const timerEl = document.getElementById('loginOtpTimer');
+  const btn = document.getElementById('btnSendLoginOtp');
+  if (loginOtpTimer) clearInterval(loginOtpTimer);
+  let remaining = sec;
+  timerEl.innerText = 'Resend in ' + remaining + 's';
+  loginOtpTimer = setInterval(() => {
+    remaining--;
+    if (remaining > 0) {
+      timerEl.innerText = 'Resend in ' + remaining + 's';
+    } else {
+      clearInterval(loginOtpTimer);
+      timerEl.innerText = '';
+      btn.disabled = false;
+      btn.innerHTML = 'Resend OTP';
+    }
+  }, 1000);
+}
+</script>
 {% endblock %}

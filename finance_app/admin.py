@@ -5,6 +5,7 @@ Fully customized Django admin for NBFC finance platform
 
 from django.contrib import admin
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 from django.utils import timezone
 from django.db.models import Sum, Count
 from .models import (
@@ -12,6 +13,29 @@ from .models import (
     CreditScore, LoanApplication, EMISchedule,
     Transaction, Document, Notification, Insurance
 )
+
+
+IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp')
+
+
+def _render_file_preview(file_field, max_size=120):
+    """Render an inline image thumbnail or clickable file link for Django admin."""
+    if not file_field:
+        return mark_safe('<span style="color:#888;">No file uploaded</span>')
+    url = file_field.url
+    name = file_field.name.lower()
+    if name.endswith(IMAGE_EXTENSIONS):
+        return format_html(
+            '<a href="{0}" target="_blank" title="Open full size">'
+            '<img src="{0}" style="max-height:{1}px; max-width:{1}px; border-radius:6px; '
+            'border:1px solid #ddd; object-fit:cover; display:block; margin-bottom:4px;" />'
+            '<span style="font-size:11px;">Open full image ↗</span></a>',
+            url, max_size
+        )
+    return format_html(
+        '<a href="{}" target="_blank" style="font-weight:600;">📄 View / Download File ↗</a>',
+        url
+    )
 
 
 # ─────────────────────────────────────────
@@ -39,8 +63,12 @@ class BranchAdmin(admin.ModelAdmin):
 class DocumentInline(admin.TabularInline):
     model   = Document
     extra   = 0
-    fields  = ['document_type', 'file', 'status', 'uploaded_at']
-    readonly_fields = ['uploaded_at']
+    fields  = ['document_type', 'file_preview', 'file', 'status', 'remarks', 'uploaded_at']
+    readonly_fields = ['file_preview', 'uploaded_at']
+
+    def file_preview(self, obj):
+        return _render_file_preview(obj.file, max_size=110)
+    file_preview.short_description = 'Preview'
 
 class CreditScoreInline(admin.TabularInline):
     model   = CreditScore
@@ -51,20 +79,38 @@ class CreditScoreInline(admin.TabularInline):
 @admin.register(CustomerProfile)
 class CustomerProfileAdmin(admin.ModelAdmin):
     list_display  = ['customer_id_short', 'full_name', 'phone', 'city', 'kyc_status_badge',
-                     'active_loans_count', 'created_at']
+                     'uploaded_docs_summary', 'active_loans_count', 'created_at']
     list_filter   = ['kyc_status', 'gender', 'employment_type', 'state', 'branch']
-    search_fields = ['user__first_name', 'user__last_name', 'phone', 'pan_number', 'aadhaar_number']
-    readonly_fields = ['customer_id', 'created_at', 'updated_at']
+    search_fields = ['user__username', 'user__first_name', 'user__last_name', 'phone', 'pan_number', 'aadhaar_number']
+    readonly_fields = ['customer_id', 'photo_preview', 'created_at', 'updated_at']
     inlines       = [DocumentInline, CreditScoreInline]
+    actions       = ['verify_kyc', 'reject_kyc']
     fieldsets = (
         ('User Account', {'fields': ('user', 'customer_id')}),
-        ('Personal Info', {'fields': ('phone', 'alternate_phone', 'date_of_birth', 'gender', 'photo')}),
+        ('Personal Info', {'fields': ('phone', 'alternate_phone', 'date_of_birth', 'gender', 'photo', 'photo_preview')}),
         ('Address', {'fields': ('address_line1', 'address_line2', 'city', 'state', 'pincode')}),
         ('KYC', {'fields': ('aadhaar_number', 'pan_number', 'kyc_status', 'kyc_verified_at')}),
         ('Financial', {'fields': ('annual_income', 'employment_type', 'employer_name')}),
         ('Branch', {'fields': ('branch',)}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
+
+    def photo_preview(self, obj):
+        file_field = obj.photo
+        if not file_field:
+            photo_doc = obj.documents.filter(document_type='PHOTO').first()
+            if photo_doc:
+                file_field = photo_doc.file
+        return _render_file_preview(file_field, max_size=140)
+    photo_preview.short_description = 'Photo Preview'
+
+    def uploaded_docs_summary(self, obj):
+        docs = obj.documents.all()
+        if not docs.exists():
+            return mark_safe('<span style="color:#999;">None</span>')
+        labels = [f"{d.get_document_type_display()} ({d.status})" for d in docs]
+        return ", ".join(labels)
+    uploaded_docs_summary.short_description = 'Documents'
 
     def customer_id_short(self, obj):
         return str(obj.customer_id)[:8].upper() + '...'
@@ -86,6 +132,44 @@ class CustomerProfileAdmin(admin.ModelAdmin):
         return format_html('<span style="color: #1976d2; font-weight:bold;">{}</span>', count)
     active_loans_count.short_description = 'Active Loans'
 
+    def verify_kyc(self, request, queryset):
+        queryset.update(kyc_status='VERIFIED', kyc_verified_at=timezone.now())
+        Document.objects.filter(customer__in=queryset).update(
+            status='APPROVED', verified_at=timezone.now(), verified_by=request.user
+        )
+    verify_kyc.short_description = "✅ Verify KYC & approve uploaded documents"
+
+    def reject_kyc(self, request, queryset):
+        queryset.update(kyc_status='REJECTED', kyc_verified_at=None)
+    reject_kyc.short_description = "❌ Reject KYC for selected customers"
+
+
+@admin.register(Document)
+class DocumentAdmin(admin.ModelAdmin):
+    list_display    = ['customer', 'document_type', 'file_preview', 'status', 'uploaded_at', 'verified_by']
+    list_filter     = ['status', 'document_type', 'uploaded_at']
+    list_editable   = ['status']
+    search_fields   = ['customer__user__username', 'customer__user__first_name', 'customer__phone',
+                       'customer__aadhaar_number', 'customer__pan_number']
+    readonly_fields = ['file_preview', 'uploaded_at', 'verified_at']
+    actions         = ['approve_documents', 'reject_documents']
+    fieldsets = (
+        ('Document Details', {'fields': ('customer', 'loan', 'document_type', 'file', 'file_preview')}),
+        ('Verification', {'fields': ('status', 'verified_by', 'verified_at', 'remarks', 'uploaded_at')}),
+    )
+
+    def file_preview(self, obj):
+        return _render_file_preview(obj.file, max_size=140)
+    file_preview.short_description = 'Preview'
+
+    def approve_documents(self, request, queryset):
+        queryset.update(status='APPROVED', verified_at=timezone.now(), verified_by=request.user)
+    approve_documents.short_description = "✅ Approve selected documents"
+
+    def reject_documents(self, request, queryset):
+        queryset.update(status='REJECTED', verified_at=timezone.now(), verified_by=request.user)
+    reject_documents.short_description = "❌ Reject selected documents"
+
 
 # ─────────────────────────────────────────
 # LOAN PRODUCT ADMIN
@@ -95,10 +179,9 @@ class CustomerProfileAdmin(admin.ModelAdmin):
 class LoanProductAdmin(admin.ModelAdmin):
     list_display  = ['icon', 'name', 'loan_type', 'min_amount', 'max_amount',
                      'base_interest_rate', 'min_tenure_months', 'max_tenure_months', 'is_active']
-    list_filter   = ['loan_type', 'is_active']
-    list_editable = ['kyc_status'] 
-    search_fields = ['name']
-    list_editable = ['is_active', 'base_interest_rate']
+    list_filter     = ['loan_type', 'is_active']
+    search_fields   = ['name']
+    list_editable   = ['is_active', 'base_interest_rate']
     fieldsets = (
         ('Product Info', {'fields': ('name', 'loan_type', 'icon', 'description', 'is_active')}),
         ('Loan Limits', {'fields': ('min_amount', 'max_amount', 'min_tenure_months', 'max_tenure_months')}),

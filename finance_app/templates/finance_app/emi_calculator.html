@@ -109,12 +109,12 @@ input[type=range]::-webkit-slider-thumb {
 
         <div style="margin-top:2rem;padding:1.2rem;background:var(--navy);border-radius:var(--radius);color:white;">
           <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;">
-            <span style="color:rgba(255,255,255,0.6);">Processing Fee (1%)</span>
-            <span id="dispFee" style="color:var(--gold);font-weight:700;">₹1,000</span>
+            <span style="color:rgba(255,255,255,0.6);">Processing Fee (2%)</span>
+            <span id="dispFee" style="color:var(--gold);font-weight:700;">₹2,000</span>
           </div>
           <div style="display:flex;justify-content:space-between;">
             <span style="color:rgba(255,255,255,0.6);">Net Amount Received</span>
-            <span id="dispNet" style="color:var(--gold);font-weight:700;">₹99,000</span>
+            <span id="dispNet" style="color:var(--gold);font-weight:700;">₹98,000</span>
           </div>
         </div>
 
@@ -215,7 +215,7 @@ function calcEMI() {
   const emi = P * r * Math.pow(1+r,n) / (Math.pow(1+r,n) - 1);
   const total = emi * n;
   const interest = total - P;
-  const fee = P * 0.01;
+  const fee = P * 0.02;
   const net = P - fee;
   const pPct = (P / total) * 100;
 

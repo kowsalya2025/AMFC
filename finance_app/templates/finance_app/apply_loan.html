@@ -115,7 +115,7 @@
           <div class="ls-row"><span>Principal</span><span id="ls-principal">₹1,00,000</span></div>
           <div class="ls-row"><span>Rate p.a.</span><span id="ls-rate">12%</span></div>
           <div class="ls-row"><span>Tenure</span><span id="ls-tenure">24 Mo</span></div>
-          <div class="ls-row"><span>Processing Fee</span><span id="ls-fee">₹1,000</span></div>
+          <div class="ls-row"><span>Processing Fee (2%)</span><span id="ls-fee">₹2,000</span></div>
           <div class="ls-row"><span>Total Interest</span><span id="ls-interest">₹13,448</span></div>
           <div class="ls-row"><span>Monthly EMI</span><span id="ls-emi">₹4,727</span></div>
         </div>
@@ -160,7 +160,7 @@ function calcLiveSummary() {
   document.getElementById('ls-principal').textContent = fmt(P);
   document.getElementById('ls-rate').textContent = rate + '%';
   document.getElementById('ls-tenure').textContent = n + ' Mo';
-  document.getElementById('ls-fee').textContent = fmt(P * 0.01);
+  document.getElementById('ls-fee').textContent = fmt(P * 0.02);
   document.getElementById('ls-interest').textContent = fmt(emi * n - P);
   document.getElementById('ls-emi').textContent = fmt(emi);
 }

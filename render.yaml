@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: amfc-finance
+    runtime: python
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate"
+    startCommand: "gunicorn amfcproject.wsgi:application"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.0"
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_HOSTS
+        value: "www.amfc.co.in,amfc.co.in"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://www.amfc.co.in,https://amfc.co.in"
+      - key: WEB_CONCURRENCY
+        value: "2"

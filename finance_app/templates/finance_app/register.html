@@ -35,29 +35,79 @@
       <div class="progress-reg"><div class="progress-reg-bar" id="regProgress" style="width:33%;"></div></div>
 
       <div style="padding:2rem;">
+        {% if form.errors %}
+        <div class="alert alert-danger" style="display:block;margin-bottom:1.2rem;">
+          <strong>Please fix the following errors:</strong>
+          <ul style="margin:0.4rem 0 0 1.2rem;">
+            {% for field, errs in form.errors.items %}
+              {% for err in errs %}
+                <li>{{ field|title }}: {{ err }}</li>
+              {% endfor %}
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
         <form method="post" id="regForm">
           {% csrf_token %}
 
           <!-- STEP 1: Account -->
           <div class="form-section active" id="step1">
-            <div class="section-subtitle">Step 1: Account Details</div>
+            <div class="section-subtitle">Step 1: Account Details & Email Verification</div>
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label">First Name *</label>
-                <input type="text" name="first_name" class="form-control" required placeholder="Ramesh">
+                <input type="text" name="first_name" class="form-control" required placeholder="Ramesh" value="{{ request.POST.first_name|default:'' }}">
               </div>
               <div class="form-group">
                 <label class="form-label">Last Name *</label>
-                <input type="text" name="last_name" class="form-control" required placeholder="Kumar">
+                <input type="text" name="last_name" class="form-control" required placeholder="Kumar" value="{{ request.POST.last_name|default:'' }}">
               </div>
-              <div class="form-group">
+              <div class="form-group" style="grid-column:1/-1;">
                 <label class="form-label">Username *</label>
-                <input type="text" name="username" class="form-control" required placeholder="ramesh.kumar">
+                <input type="text" name="username" class="form-control" required placeholder="ramesh.kumar" value="{{ request.POST.username|default:'' }}">
               </div>
-              <div class="form-group">
-                <label class="form-label">Email *</label>
-                <input type="email" name="email" class="form-control" required placeholder="you@email.com">
+
+              <!-- Email with OTP Verification -->
+              <div class="form-group" style="grid-column:1/-1;">
+                <label class="form-label">Email Address * <span style="font-size:0.8rem;color:#FF7531;font-weight:600;">(Email OTP Required)</span></label>
+                <div style="display:flex;gap:10px;">
+                  <div style="position:relative;flex:1;">
+                    <input type="email" id="regEmail" name="email" class="form-control" required placeholder="you@email.com" value="{{ request.POST.email|default:'' }}" style="padding-right:35px;">
+                    <span id="emailVerifiedIcon" style="display:none;position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#2d7a4f;font-size:1.1rem;">
+                      <i class="fas fa-check-circle"></i>
+                    </span>
+                  </div>
+                  <button type="button" id="btnSendOtp" onclick="sendOtp()" class="btn btn-navy" style="white-space:nowrap;padding:0.7rem 1.3rem;">
+                    <i class="fas fa-paper-plane"></i> Send OTP
+                  </button>
+                </div>
+                <div id="emailStatusMsg" style="margin-top:6px;font-size:0.85rem;"></div>
               </div>
+
+              <!-- Email OTP Verification Box -->
+              <div id="otpSection" class="form-group" style="grid-column: 1 / -1; display:none; background: #fff8f3; border: 1.5px dashed #FF7531; border-radius: var(--radius); padding: 1.2rem; margin-bottom: 0.5rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                  <label class="form-label" style="margin-bottom:0; font-weight:700; color:var(--navy);">
+                    <i class="fas fa-envelope-open-text" style="color:#FF7531;"></i> Enter 6-Digit Email OTP *
+                  </label>
+                  <span id="otpTimer" style="font-size:0.82rem; color:var(--text-light);"></span>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <input type="text" id="regOtpInput" name="otp" class="form-control" maxlength="6" placeholder="• • • • • •" style="letter-spacing:6px; font-weight:800; font-size:1.2rem; max-width:200px; text-align:center;">
+                  <button type="button" id="btnVerifyOtp" onclick="verifyOtp()" class="btn btn-primary" style="white-space:nowrap;">
+                    <i class="fas fa-check-circle"></i> Verify OTP
+                  </button>
+                  <button type="button" id="btnResendOtp" onclick="sendOtp()" class="btn btn-outline btn-sm" style="display:none;">
+                    Resend OTP
+                  </button>
+                </div>
+
+                <div id="otpDemoAlert" style="display:none; margin-top:10px; padding:8px 12px; background:#e8f5e9; border-left:3px solid #2e7d32; color:#1b5e20; border-radius:4px; font-size:0.85rem;">
+                  <i class="fas fa-envelope"></i> Console test OTP: <strong id="demoOtpCode" style="letter-spacing:2px; font-size:1rem; color:#2e7d32;"></strong>
+                </div>
+                <div id="otpVerifyStatus" style="margin-top:8px; font-size:0.88rem;"></div>
+              </div>
+
               <div class="form-group">
                 <label class="form-label">Password *</label>
                 <input type="password" name="password1" class="form-control" required>
@@ -79,51 +129,52 @@
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label">Phone Number *</label>
-                <input type="tel" name="phone" class="form-control" required placeholder="9876543210">
+                <input type="tel" name="phone" class="form-control" required placeholder="9876543210" maxlength="15" value="{{ request.POST.phone|default:'' }}">
               </div>
+
               <div class="form-group">
                 <label class="form-label">Date of Birth *</label>
-                <input type="date" name="date_of_birth" class="form-control" required>
+                <input type="date" name="date_of_birth" class="form-control" required value="{{ request.POST.date_of_birth|default:'' }}">
               </div>
               <div class="form-group">
                 <label class="form-label">Gender *</label>
                 <select name="gender" class="form-control" required>
                   <option value="">Select</option>
-                  <option value="M">Male</option>
-                  <option value="F">Female</option>
-                  <option value="O">Other</option>
+                  <option value="M" {% if request.POST.gender == 'M' %}selected{% endif %}>Male</option>
+                  <option value="F" {% if request.POST.gender == 'F' %}selected{% endif %}>Female</option>
+                  <option value="O" {% if request.POST.gender == 'O' %}selected{% endif %}>Other</option>
                 </select>
               </div>
               <div class="form-group">
                 <label class="form-label">Employment Type *</label>
                 <select name="employment_type" class="form-control" required>
                   <option value="">Select</option>
-                  <option value="SALARIED">Salaried</option>
-                  <option value="SELF_EMPLOYED">Self Employed</option>
-                  <option value="BUSINESS">Business Owner</option>
-                  <option value="RETIRED">Retired</option>
-                  <option value="OTHER">Other</option>
+                  <option value="SALARIED" {% if request.POST.employment_type == 'SALARIED' %}selected{% endif %}>Salaried</option>
+                  <option value="SELF_EMPLOYED" {% if request.POST.employment_type == 'SELF_EMPLOYED' %}selected{% endif %}>Self Employed</option>
+                  <option value="BUSINESS" {% if request.POST.employment_type == 'BUSINESS' %}selected{% endif %}>Business Owner</option>
+                  <option value="RETIRED" {% if request.POST.employment_type == 'RETIRED' %}selected{% endif %}>Retired</option>
+                  <option value="OTHER" {% if request.POST.employment_type == 'OTHER' %}selected{% endif %}>Other</option>
                 </select>
               </div>
               <div class="form-group" style="grid-column:1/-1;">
                 <label class="form-label">Annual Income (₹) *</label>
-                <input type="number" name="annual_income" class="form-control" required placeholder="500000">
+                <input type="number" name="annual_income" class="form-control" required placeholder="500000" value="{{ request.POST.annual_income|default:'' }}">
               </div>
               <div class="form-group" style="grid-column:1/-1;">
                 <label class="form-label">Address *</label>
-                <input type="text" name="address_line1" class="form-control" required placeholder="House No, Street, Area">
+                <input type="text" name="address_line1" class="form-control" required placeholder="House No, Street, Area" value="{{ request.POST.address_line1|default:'' }}">
               </div>
               <div class="form-group">
                 <label class="form-label">City *</label>
-                <input type="text" name="city" class="form-control" required placeholder="Chennai">
+                <input type="text" name="city" class="form-control" required placeholder="Chennai" value="{{ request.POST.city|default:'' }}">
               </div>
               <div class="form-group">
                 <label class="form-label">State *</label>
-                <input type="text" name="state" class="form-control" required placeholder="Tamil Nadu">
+                <input type="text" name="state" class="form-control" required placeholder="Tamil Nadu" value="{{ request.POST.state|default:'' }}">
               </div>
               <div class="form-group">
                 <label class="form-label">Pincode *</label>
-                <input type="text" name="pincode" class="form-control" maxlength="6" required placeholder="600001">
+                <input type="text" name="pincode" class="form-control" maxlength="6" required placeholder="600001" value="{{ request.POST.pincode|default:'' }}">
               </div>
             </div>
             <div class="nav-btns">
@@ -142,12 +193,12 @@
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label">Aadhaar Number *</label>
-                <input type="text" name="aadhaar_number" class="form-control" maxlength="12" required placeholder="XXXX XXXX XXXX">
+                <input type="text" name="aadhaar_number" class="form-control" maxlength="12" required placeholder="XXXX XXXX XXXX" value="{{ request.POST.aadhaar_number|default:'' }}">
                 <div class="form-hint">12-digit Aadhaar card number</div>
               </div>
               <div class="form-group">
                 <label class="form-label">PAN Number *</label>
-                <input type="text" name="pan_number" class="form-control" maxlength="10" required placeholder="ABCDE1234F" style="text-transform:uppercase;">
+                <input type="text" name="pan_number" class="form-control" maxlength="10" required placeholder="ABCDE1234F" style="text-transform:uppercase;" value="{{ request.POST.pan_number|default:'' }}">
                 <div class="form-hint">10-character PAN card</div>
               </div>
             </div>
@@ -161,7 +212,7 @@
 
             <div class="nav-btns">
               <button type="button" onclick="nextStep(2)" class="btn btn-outline">← Back</button>
-              <button type="submit" class="btn btn-primary btn-lg">
+              <button type="submit" class="btn btn-primary btn-lg" id="btnSubmitForm">
                 <i class="fas fa-check"></i> Create Account
               </button>
             </div>
@@ -176,9 +227,197 @@
   </div>
 </div>
 {% endblock %}
+
 {% block extra_js %}
 <script>
+let isEmailVerified = false;
+let verifiedEmail = '';
+let resendTimer = null;
+
+function getCsrfToken() {
+  const el = document.querySelector('[name=csrfmiddlewaretoken]');
+  return el ? el.value : '';
+}
+
+function sendOtp() {
+  const emailInput = document.getElementById('regEmail');
+  const email = emailInput.value.trim().toLowerCase();
+  const emailMsg = document.getElementById('emailStatusMsg');
+  const btnSend = document.getElementById('btnSendOtp');
+
+  if (!email || !email.includes('@')) {
+    emailMsg.innerHTML = '<span style="color:var(--danger);"><i class="fas fa-exclamation-circle"></i> Please enter a valid email address first.</span>';
+    emailInput.focus();
+    return;
+  }
+
+  btnSend.disabled = true;
+  btnSend.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+  emailMsg.innerHTML = '<span style="color:var(--text-light);"><i class="fas fa-spinner fa-spin"></i> Sending OTP to your email...</span>';
+
+  const formData = new FormData();
+  formData.append('email', email);
+  formData.append('csrfmiddlewaretoken', getCsrfToken());
+
+  fetch("{% url 'api_send_otp' %}", {
+    method: 'POST',
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.status === 'success') {
+      document.getElementById('otpSection').style.display = 'block';
+      emailMsg.innerHTML = '<span style="color:var(--success);font-weight:600;"><i class="fas fa-check-circle"></i> OTP sent to ' + email + '. Check your inbox!</span>';
+
+      if (data.otp) {
+        document.getElementById('demoOtpCode').innerText = data.otp;
+        document.getElementById('otpDemoAlert').style.display = 'block';
+      }
+
+      document.getElementById('regOtpInput').value = '';
+      document.getElementById('regOtpInput').focus();
+      document.getElementById('otpVerifyStatus').innerHTML = '';
+
+      startResendCountdown(60);
+    } else {
+      btnSend.disabled = false;
+      btnSend.innerHTML = '<i class="fas fa-paper-plane"></i> Send OTP';
+      emailMsg.innerHTML = '<span style="color:var(--danger);font-weight:600;"><i class="fas fa-exclamation-circle"></i> ' + (data.message || 'Error sending OTP.') + '</span>';
+    }
+  })
+  .catch(() => {
+    btnSend.disabled = false;
+    btnSend.innerHTML = '<i class="fas fa-paper-plane"></i> Send OTP';
+    emailMsg.innerHTML = '<span style="color:var(--danger);"><i class="fas fa-exclamation-circle"></i> Network error. Please try again.</span>';
+  });
+}
+
+function startResendCountdown(seconds) {
+  const timerSpan = document.getElementById('otpTimer');
+  const btnResend = document.getElementById('btnResendOtp');
+  const btnSend = document.getElementById('btnSendOtp');
+
+  btnResend.style.display = 'none';
+  if (resendTimer) clearInterval(resendTimer);
+
+  let remaining = seconds;
+  timerSpan.innerText = 'Resend in ' + remaining + 's';
+
+  resendTimer = setInterval(() => {
+    remaining--;
+    if (remaining > 0) {
+      timerSpan.innerText = 'Resend in ' + remaining + 's';
+    } else {
+      clearInterval(resendTimer);
+      timerSpan.innerText = '';
+      btnResend.style.display = 'inline-block';
+      btnSend.disabled = false;
+      btnSend.innerHTML = '<i class="fas fa-redo"></i> Resend OTP';
+    }
+  }, 1000);
+}
+
+function verifyOtp() {
+  const email = document.getElementById('regEmail').value.trim().toLowerCase();
+  const otpInput = document.getElementById('regOtpInput');
+  const otp = otpInput.value.trim();
+  const statusDiv = document.getElementById('otpVerifyStatus');
+  const btnVerify = document.getElementById('btnVerifyOtp');
+
+  if (!otp || otp.length !== 6) {
+    statusDiv.innerHTML = '<span style="color:var(--danger);"><i class="fas fa-exclamation-circle"></i> Please enter the 6-digit OTP code.</span>';
+    otpInput.focus();
+    return;
+  }
+
+  btnVerify.disabled = true;
+  btnVerify.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verifying...';
+
+  const formData = new FormData();
+  formData.append('email', email);
+  formData.append('otp', otp);
+  formData.append('csrfmiddlewaretoken', getCsrfToken());
+
+  fetch("{% url 'api_verify_otp' %}", {
+    method: 'POST',
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    btnVerify.disabled = false;
+    btnVerify.innerHTML = '<i class="fas fa-check-circle"></i> Verify OTP';
+
+    if (data.status === 'success') {
+      isEmailVerified = true;
+      verifiedEmail = email;
+
+      statusDiv.innerHTML = '<span style="color:var(--success);font-weight:700;"><i class="fas fa-check-circle"></i> Verified! You can now proceed to the next step.</span>';
+      document.getElementById('emailStatusMsg').innerHTML = '<span style="color:var(--success);font-weight:700;"><i class="fas fa-check-circle"></i> Email Verified Successfully!</span>';
+      document.getElementById('emailVerifiedIcon').style.display = 'inline-block';
+
+      document.getElementById('regEmail').readOnly = true;
+      document.getElementById('regEmail').style.borderColor = '#2d7a4f';
+      document.getElementById('regEmail').style.background = '#f0fff4';
+
+      document.getElementById('btnSendOtp').style.display = 'none';
+      document.getElementById('btnVerifyOtp').style.display = 'none';
+      document.getElementById('regOtpInput').readOnly = true;
+      document.getElementById('regOtpInput').style.borderColor = '#2d7a4f';
+      document.getElementById('regOtpInput').style.background = '#f0fff4';
+      document.getElementById('otpDemoAlert').style.display = 'none';
+      if (resendTimer) clearInterval(resendTimer);
+      document.getElementById('otpTimer').innerText = '';
+    } else {
+      isEmailVerified = false;
+      statusDiv.innerHTML = '<span style="color:var(--danger);font-weight:600;"><i class="fas fa-times-circle"></i> ' + (data.message || 'Invalid OTP.') + '</span>';
+      otpInput.focus();
+    }
+  })
+  .catch(() => {
+    btnVerify.disabled = false;
+    btnVerify.innerHTML = '<i class="fas fa-check-circle"></i> Verify OTP';
+    statusDiv.innerHTML = '<span style="color:var(--danger);"><i class="fas fa-exclamation-circle"></i> Verification failed. Try again.</span>';
+  });
+}
+
 function nextStep(step) {
+  if (step === 2) {
+    const s1Inputs = document.querySelectorAll('#step1 input[required]');
+    for (let inp of s1Inputs) {
+      if (!inp.value.trim()) {
+        inp.reportValidity();
+        return;
+      }
+    }
+    const p1 = document.querySelector('[name=password1]').value;
+    const p2 = document.querySelector('[name=password2]').value;
+    if (p1 !== p2) {
+      alert("Passwords do not match. Please re-enter.");
+      document.querySelector('[name=password2]').focus();
+      return;
+    }
+    const currentEmail = document.getElementById('regEmail').value.trim().toLowerCase();
+    if (!isEmailVerified || verifiedEmail !== currentEmail) {
+      document.getElementById('emailStatusMsg').innerHTML = '<div style="color:var(--danger);font-weight:700;margin-top:4px;"><i class="fas fa-exclamation-triangle"></i> Please verify your email address with OTP before continuing!</div>';
+      if (document.getElementById('otpSection').style.display === 'none') {
+        sendOtp();
+      } else {
+        document.getElementById('regOtpInput').focus();
+      }
+      return;
+    }
+  }
+
+  if (step === 3) {
+    const s2Inputs = document.querySelectorAll('#step2 input[required], #step2 select[required]');
+    for (let inp of s2Inputs) {
+      if (!inp.value.trim()) {
+        inp.reportValidity();
+        return;
+      }
+    }
+  }
+
   document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
   document.getElementById('step' + step).classList.add('active');
   document.querySelectorAll('.step-dot').forEach((d,i) => {
@@ -186,6 +425,17 @@ function nextStep(step) {
   });
   const pcts = {1:33, 2:66, 3:100};
   document.getElementById('regProgress').style.width = pcts[step] + '%';
+  window.scrollTo({top: 0, behavior: 'smooth'});
 }
+
+document.getElementById('regForm').addEventListener('submit', function(e) {
+  const currentEmail = document.getElementById('regEmail').value.trim().toLowerCase();
+  if (!isEmailVerified || verifiedEmail !== currentEmail) {
+    e.preventDefault();
+    alert('Email OTP verification is required before creating an account!');
+    nextStep(1);
+    return false;
+  }
+});
 </script>
 {% endblock %}
