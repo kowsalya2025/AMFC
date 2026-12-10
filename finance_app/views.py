@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
 from decimal import Decimal
@@ -60,6 +60,43 @@ def home(request):
 
 def about(request):
     return render(request, 'finance_app/about.html')
+
+
+def robots_txt(request):
+    """Serve robots.txt pointing search engines to sitemap.xml."""
+    content = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin/\n\n"
+        "Sitemap: https://www.amfc.co.in/sitemap.xml\n"
+    )
+    return HttpResponse(content, content_type="text/plain")
+
+
+def sitemap_xml(request):
+    """Serve XML sitemap for Google Search Console indexing."""
+    base = "https://www.amfc.co.in"
+    urls = [
+        f"{base}/",
+        f"{base}/about/",
+        f"{base}/loans/",
+        f"{base}/emi-calculator/",
+        f"{base}/contact/",
+    ]
+    for prod in LoanProduct.objects.filter(is_active=True):
+        urls.append(f"{base}/loans/{prod.pk}/")
+
+    url_tags = "\n".join(
+        f"  <url><loc>{u}</loc><changefreq>weekly</changefreq></url>"
+        for u in urls
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{url_tags}\n"
+        "</urlset>\n"
+    )
+    return HttpResponse(xml, content_type="application/xml")
 
 
 def _parse_sender(from_header):

@@ -4,7 +4,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}FinanceHub{% endblock %} — Trusted Finance Partner</title>
+  <title>{% block title %}AMFC — Apex Micro Finance Company{% endblock %} | AMFC Finance</title>
+  <meta name="description" content="{% block meta_description %}AMFC (Apex Micro Finance Company) — Trusted finance partner in Tamil Nadu with 6+ years of experience and 500+ happy customers. Apply online for gold loans, personal loans, business loans, and more.{% endblock %}">
+  <meta name="keywords" content="AMFC, Apex Micro Finance Company, AMFC Finance, amfc.co.in, gold loan, personal loan, business loan, micro finance, Tiruchengodu, Namakkal, Tamil Nadu">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://www.amfc.co.in{{ request.path }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AMFC — Apex Micro Finance Company">
+  <meta property="og:title" content="AMFC — Apex Micro Finance Company | Fast Loans & Trusted Finance">
+  <meta property="og:description" content="Trusted finance partner in Tamil Nadu with 6+ years of experience and 500+ happy customers.">
+  <meta property="og:url" content="https://www.amfc.co.in{{ request.path }}">
+  <meta property="og:image" content="https://www.amfc.co.in{% static 'images/amfc2.jpeg' %}">
+  <link rel="icon" type="image/jpeg" href="{% static 'images/amfc2.jpeg' %}">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FinancialService",
+    "name": "AMFC — Apex Micro Finance Company",
+    "alternateName": ["AMFC", "AMFC Finance", "Apex Micro Finance Company"],
+    "url": "https://www.amfc.co.in",
+    "logo": "https://www.amfc.co.in{% static 'images/amfc2.jpeg' %}",
+    "telephone": "+91-8300340787",
+    "email": "info@amfc.co.in",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "130, Mettukadai, Tiruchengodu",
+      "addressLocality": "Namakkal",
+      "addressRegion": "Tamil Nadu",
+      "postalCode": "638008",
+      "addressCountry": "IN"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
