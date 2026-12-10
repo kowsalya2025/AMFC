@@ -424,6 +424,14 @@
       <div class="gold-line"></div>
     </div>
     <div class="grid grid-3">
+      {% for t in testimonials %}
+      <div class="testimonial-card reveal {% if not forloop.first %}animate-delay-{{ forloop.counter0 }}{% endif %}">
+        <div class="stars">{{ t.stars_display }}</div>
+        <p class="testimonial-text">"{{ t.quote }}"</p>
+        <div class="author-name">{{ t.author_name }}</div>
+        <div class="author-detail">{{ t.author_detail }}</div>
+      </div>
+      {% empty %}
       <div class="testimonial-card reveal">
         <div class="stars">★★★★★</div>
         <p class="testimonial-text">"Got my gold loan in under 30 minutes! The process was smooth and the staff was very helpful. Highly recommended!"</p>
@@ -442,6 +450,7 @@
         <div class="author-name">Abdul Rahman</div>
         <div class="author-detail">Business Owner, Hyderabad</div>
       </div>
+      {% endfor %}
     </div>
   </div>
 </section>

@@ -26,7 +26,7 @@ from django.conf import settings
 
 from .models import (
     CustomerProfile, Gender, LoanProduct, LoanApplication, EMISchedule,
-    Transaction, Notification, GoldPledge, CreditScore, Branch
+    Transaction, Notification, GoldPledge, CreditScore, Branch, Testimonial
 )
 from .forms import (
     CustomerRegistrationForm, LoanApplicationForm,
@@ -40,7 +40,11 @@ from .forms import (
 
 def home(request):
     """Landing page with loan products and stats"""
-    products    = LoanProduct.objects.filter(is_active=True)
+    products     = LoanProduct.objects.filter(is_active=True)
+    try:
+        testimonials = list(Testimonial.objects.filter(is_active=True))
+    except Exception:
+        testimonials = []
     stats = {
         'total_customers': CustomerProfile.objects.count(),
         'total_loans':     LoanApplication.objects.count(),
@@ -49,6 +53,7 @@ def home(request):
     }
     return render(request, 'finance_app/home.html', {
         'products': products,
+        'testimonials': testimonials,
         'stats': stats,
     })
 

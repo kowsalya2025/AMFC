@@ -11,7 +11,7 @@ from django.db.models import Sum, Count
 from .models import (
     Branch, CustomerProfile, LoanProduct, GoldPledge,
     CreditScore, LoanApplication, EMISchedule,
-    Transaction, Document, Notification, Insurance
+    Transaction, Document, Notification, Insurance, Testimonial
 )
 
 
@@ -320,3 +320,20 @@ class InsuranceAdmin(admin.ModelAdmin):
                      'start_date', 'end_date', 'is_active']
     list_filter   = ['is_active', 'provider']
     search_fields = ['policy_number', 'loan__reference_number']
+
+
+# ─────────────────────────────────────────
+# TESTIMONIAL ADMIN
+# ─────────────────────────────────────────
+
+@admin.register(Testimonial)
+class TestimonialAdmin(admin.ModelAdmin):
+    list_display  = ['author_name', 'author_detail', 'stars_preview', 'display_order', 'is_active', 'created_at']
+    list_filter   = ['is_active', 'rating']
+    list_editable = ['display_order', 'is_active']
+    search_fields = ['author_name', 'author_detail', 'quote']
+    ordering      = ['display_order', '-created_at']
+
+    def stars_preview(self, obj):
+        return format_html('<span style="color:#d46128;font-size:14px;">{}</span>', obj.stars_display)
+    stars_preview.short_description = 'Rating'

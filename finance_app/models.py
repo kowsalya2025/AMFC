@@ -477,3 +477,31 @@ class Insurance(models.Model):
 
     def __str__(self):
         return f"{self.policy_number} | {self.loan.reference_number}"
+
+
+# ─────────────────────────────────────────
+# TESTIMONIAL
+# ─────────────────────────────────────────
+
+class Testimonial(models.Model):
+    """Customer review displayed on the home page."""
+    author_name   = models.CharField(max_length=120)
+    author_detail = models.CharField(max_length=150, help_text="e.g. Merchant, Chennai")
+    quote         = models.TextField()
+    rating        = models.PositiveSmallIntegerField(
+                      default=5,
+                      validators=[MinValueValidator(1), MaxValueValidator(5)]
+                  )
+    is_active     = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=0)
+    created_at    = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['display_order', '-created_at']
+
+    def __str__(self):
+        return f"{self.author_name} ({self.rating}★)"
+
+    @property
+    def stars_display(self):
+        return '★' * self.rating + '☆' * (5 - self.rating)
