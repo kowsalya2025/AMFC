@@ -239,6 +239,23 @@ function getCsrfToken() {
   return el ? el.value : '';
 }
 
+function postJson(url, formData) {
+  return fetch(url, {
+    method: 'POST',
+    body: formData
+  }).then(async (res) => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      return {
+        status: 'error',
+        message: 'Server returned HTTP ' + res.status + '. Please check Render logs or SMTP/Email API settings.'
+      };
+    }
+  });
+}
+
 function sendOtp() {
   const emailInput = document.getElementById('regEmail');
   const email = emailInput.value.trim().toLowerCase();
@@ -259,11 +276,7 @@ function sendOtp() {
   formData.append('email', email);
   formData.append('csrfmiddlewaretoken', getCsrfToken());
 
-  fetch("{% url 'api_send_otp' %}", {
-    method: 'POST',
-    body: formData
-  })
-  .then(res => res.json())
+  postJson("{% url 'api_send_otp' %}", formData)
   .then(data => {
     if (data.status === 'success') {
       document.getElementById('otpSection').style.display = 'block';
@@ -338,11 +351,7 @@ function verifyOtp() {
   formData.append('otp', otp);
   formData.append('csrfmiddlewaretoken', getCsrfToken());
 
-  fetch("{% url 'api_verify_otp' %}", {
-    method: 'POST',
-    body: formData
-  })
-  .then(res => res.json())
+  postJson("{% url 'api_verify_otp' %}", formData)
   .then(data => {
     btnVerify.disabled = false;
     btnVerify.innerHTML = '<i class="fas fa-check-circle"></i> Verify OTP';

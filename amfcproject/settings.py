@@ -48,9 +48,11 @@ ALLOWED_HOSTS = [
 CSRF_TRUSTED_ORIGINS = [
     o.strip() for o in os.environ.get(
         'CSRF_TRUSTED_ORIGINS',
-        'https://www.amfc.co.in,https://amfc.co.in,http://www.amfc.co.in,http://amfc.co.in'
+        'https://www.amfc.co.in,https://amfc.co.in,http://www.amfc.co.in,http://amfc.co.in,https://*.onrender.com'
     ).split(',') if o.strip()
 ]
+if 'https://*.onrender.com' not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append('https://*.onrender.com')
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
@@ -192,4 +194,7 @@ EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1')
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'kowsalyacse1992@gmail.com')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 10))
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>')
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
+RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')

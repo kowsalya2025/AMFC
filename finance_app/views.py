@@ -16,7 +16,11 @@ from django.db.models import Sum, Count, Q
 from django.utils import timezone
 from decimal import Decimal
 from datetime import date, timedelta
+import json
 import random
+import re
+import urllib.error
+import urllib.request
 from django.core.mail import EmailMessage, send_mail
 from django.conf import settings
 
@@ -53,6 +57,78 @@ def about(request):
     return render(request, 'finance_app/about.html')
 
 
+def _parse_sender(from_header):
+    """Extract (name, email) from a 'Name <email>' header."""
+    m = re.match(r'^\s*(.*?)\s*<([^>]+)>\s*$', from_header or '')
+    if m:
+        return m.group(1).strip() or 'AMFC Finance', m.group(2).strip()
+    return 'AMFC Finance', (from_header or 'kowsalyacse1992@gmail.com').strip()
+
+
+def _dispatch_email(subject, body, to_list, reply_to=None):
+    """Send email via HTTPS API (Brevo/Resend) when configured, else Django EmailMessage."""
+    from_header = getattr(settings, 'DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>')
+    brevo_key = getattr(settings, 'BREVO_API_KEY', '').strip()
+    resend_key = getattr(settings, 'RESEND_API_KEY', '').strip()
+
+    if brevo_key:
+        sender_name, sender_email = _parse_sender(from_header)
+        payload = {
+            'sender': {'name': sender_name, 'email': sender_email},
+            'to': [{'email': addr} for addr in to_list],
+            'subject': subject,
+            'textContent': body,
+        }
+        if reply_to:
+            payload['replyTo'] = {'email': reply_to[0]}
+        req = urllib.request.Request(
+            'https://api.brevo.com/v3/smtp/email',
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'accept': 'application/json',
+                'content-type': 'application/json',
+                'api-key': brevo_key,
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f'Brevo API error HTTP {resp.status}')
+        return
+
+    if resend_key:
+        payload = {
+            'from': from_header,
+            'to': to_list,
+            'subject': subject,
+            'text': body,
+        }
+        if reply_to:
+            payload['reply_to'] = reply_to[0]
+        req = urllib.request.Request(
+            'https://api.resend.com/emails',
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'content-type': 'application/json',
+                'authorization': f'Bearer {resend_key}',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f'Resend API error HTTP {resp.status}')
+        return
+
+    mail = EmailMessage(
+        subject=subject,
+        body=body,
+        from_email=from_header,
+        to=to_list,
+        reply_to=reply_to,
+    )
+    mail.send(fail_silently=False)
+
+
 def contact(request):
     if request.method == 'POST':
         full_name = request.POST.get('name', '').strip()
@@ -81,14 +157,12 @@ def contact(request):
         )
 
         try:
-            mail = EmailMessage(
+            _dispatch_email(
                 subject=email_subject,
                 body=email_body,
-                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>'),
-                to=recipients,
+                to_list=recipients,
                 reply_to=[email] if email else None,
             )
-            mail.send(fail_silently=False)
             print("\n" + "=" * 60)
             print(f" [ENQUIRY DISPATCHED TO {recipients_str}]")
             print(email_body)
@@ -190,12 +264,10 @@ def _send_email_otp(email, purpose="verification"):
     print("=" * 50 + "\n")
 
     try:
-        send_mail(
+        _dispatch_email(
             subject=subject,
-            message=body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'AMFC Finance <kowsalyacse1992@gmail.com>'),
-            recipient_list=[email],
-            fail_silently=False,
+            body=body,
+            to_list=[email],
         )
         return otp, True, None
     except Exception as exc:

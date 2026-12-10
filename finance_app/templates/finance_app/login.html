@@ -135,7 +135,17 @@ function sendLoginOtp() {
     method: 'POST',
     body: formData
   })
-  .then(res => res.json())
+  .then(async (res) => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      return {
+        status: 'error',
+        message: 'Server returned HTTP ' + res.status + '. Please check Render logs or SMTP/Email API settings.'
+      };
+    }
+  })
   .then(data => {
     if (data.status === 'success') {
       document.getElementById('loginOtpBox').style.display = 'block';
