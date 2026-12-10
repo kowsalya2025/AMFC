@@ -10,17 +10,8 @@
 }
 .top-banner img {
   width: 100%;
-  height: clamp(460px, 42vw, 680px);
-  object-fit: cover;
-  object-position: center 30%;
+  height: auto;
   display: block;
-}
-@media (max-width: 768px) {
-  .top-banner img {
-    width: 100%;
-    height: auto;
-    object-fit: contain;
-  }
 }
 /* ── HERO ── */
 .hero {
@@ -189,7 +180,7 @@
 
 {% block content %}
 <div class="top-banner">
-  <img src="{% static 'images/family.png' %}" alt="AMFC Finance Banner">
+  <img src="{% static 'images/hero_banner.jpg' %}" alt="AMFC Finance Banner">
 </div>
 
 <!-- ── HERO ─────────────────────────── -->
