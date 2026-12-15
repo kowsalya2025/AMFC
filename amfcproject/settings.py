@@ -114,13 +114,16 @@ WSGI_APPLICATION = 'amfcproject.wsgi.application'
 DATABASE_URL = os.environ.get('DATABASE_URL')
 if DATABASE_URL:
     import dj_database_url
+    is_tx_pooler = ':6543' in DATABASE_URL
     DATABASES = {
         'default': dj_database_url.config(
             default=DATABASE_URL,
-            conn_max_age=600,
+            conn_max_age=0 if is_tx_pooler else 600,
             ssl_require=True,
         )
     }
+    if is_tx_pooler:
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 else:
     DATABASES = {
         'default': {
