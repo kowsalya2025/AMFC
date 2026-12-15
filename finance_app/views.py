@@ -789,8 +789,12 @@ def profile_view(request):
 
 @login_required
 def notifications(request):
-    profile = get_object_or_404(CustomerProfile, user=request.user)
-    notifs  = Notification.objects.filter(customer=profile)
+    try:
+        profile = request.user.profile
+    except CustomerProfile.DoesNotExist:
+        return render(request, 'finance_app/notifications.html', {'notifications': []})
+
+    notifs = Notification.objects.filter(customer=profile)
     # Mark all as read
     notifs.filter(is_read=False).update(is_read=True)
     return render(request, 'finance_app/notifications.html', {'notifications': notifs})
